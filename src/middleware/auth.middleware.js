@@ -3,7 +3,7 @@ import jwt from "jsonwebtoken";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 export const verifyJwt= asyncHandler(async (req,res,next)=>{
-    const token = req.cookie?.accessToken || req.header("Authorization")?.replace("Bearer","");
+    const token = req.cookie?.accessToken || req.header("Authorization")?.replace("Bearer ","");
     if(!token) return res.status(400).json({message:"Inavalid Token"});
     try {
         const decodedToken=jwt.verify(token,process.env.ACCESS_TOKEN);
