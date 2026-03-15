@@ -4,7 +4,7 @@ import bcrypt from "bcrypt";
 import {randomBytes,createHash} from "crypto";
 
 const userSchema = new Schema({
-     avatar: {
+        avatar: {
             type: {
                 url: String,
                 localPath: String,
@@ -56,12 +56,8 @@ const userSchema = new Schema({
         }
 
 },{timestamps:true});
-
-export const User = mongoose.model("User",userSchema);
-
-
 userSchema.pre("save",async function(){
-    if(this.isModified!="password")return;
+    if(!this.isModified("password"))return;
     this.password= await bcrypt.hash(this.password,10);
 })
 userSchema.methods.isPasswordCorrect=async function (password) {
@@ -85,9 +81,11 @@ userSchema.methods.generateRefreshToken= function () {
         expiresIn:process.env.REFRESH_TOKEN_EXPIRY
     })
 }
-userSchema.methods.generateTemproaryToken= function(){
+userSchema.methods.generateTemporaryToken= function(){
     const unhashedToken= randomBytes(20).toString("hex");
     const hashedToken=createHash("sha256").update(unhashedToken).digest("hex");
     const tokenExpiry=Date.now()+(20*60*1000)
     return {unhashedToken,hashedToken,tokenExpiry}
 }
+
+export const User = mongoose.model("User",userSchema);
