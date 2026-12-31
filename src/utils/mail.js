@@ -1,28 +1,37 @@
-import { Resend } from "resend";
 import dotenv from "dotenv"
 
 dotenv.config()
 
-console.log("API KEY:", process.env.RESEND_API_KEY);
-const resend = new Resend(process.env.RESEND_API_KEY);
-
 const sendMail = async (options) => {
     const { html, text } = buildEmailContent(options.mailgenContent);
 
-    try {
-        await resend.emails.send({
-            from: "Expense Tracker <onboarding@resend.dev>",
-            to: options.email,
+    const { BREVO_API_KEY, MAIL_FROM } = process.env;
+    if (!BREVO_API_KEY || !MAIL_FROM) throw new Error("Email not sent: set BREVO_API_KEY and MAIL_FROM");
+
+    // Brevo's HTTPS API, because Render's free plan blocks SMTP.
+    // MAIL_FROM is just the address, and must be a verified sender in Brevo.
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: { "api-key": BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({
+            sender: { name: "SpendSort", email: MAIL_FROM },
+            to: [{ email: options.email }],
             subject: options.subject,
-            html,
-            text,
-        });
-    } catch (error) {
-        console.error(
-            "Email Service Failed!! Make sure the credentials entered are valid.."
-        );
-    }
+            htmlContent: html,
+            textContent: text,
+        }),
+        signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) throw new Error(`Email not sent: Brevo answered ${response.status} ${await response.text()}`);
 };
+
+// Emailed links open the frontend. The address is a setting, never the request's Host header,
+// which an attacker can fake to receive someone's token.
+const frontendLink = (path) =>
+    `${(process.env.CLIENT_URL || "http://localhost:5173").replace(/\/+$/, "")}${path}`;
+
+const escapeHtml = (value) =>
+    String(value).replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
 
 const buildEmailContent = (content) => {
@@ -30,7 +39,7 @@ const buildEmailContent = (content) => {
 
     const html = `
     <div style="font-family: sans-serif; max-width: 600px; margin: auto; padding: 20px;">
-      <h2>Hi ${name},</h2>
+      <h2>Hi ${escapeHtml(name)},</h2>
       <p>${intro}</p>
       ${action ? `
         <p>${action.instructions}</p>
@@ -46,7 +55,7 @@ const buildEmailContent = (content) => {
       ` : ""}
       <p>${outro}</p>
       <hr/>
-      <p style="font-size: 12px; color: #aaa;">Task Manager &mdash; <a href="http://taskmanagerlink.com">Visit us</a></p>
+      <p style="font-size: 12px; color: #aaa;">SpendSort</p>
     </div>
   `;
 
@@ -59,7 +68,7 @@ const buildEmailContent = (content) => {
 
             ${outro}
 
-            Task Manager — http://taskmanagerlink.com
+            SpendSort
             `.trim();
 
     return { html, text };
@@ -69,9 +78,9 @@ const emailVerificationMailgenContent = (username, verificationUrl) => {
     return {
         body: {
             name: username,
-            intro: "Welcome to my Project! We're very excited to have you on board.",
+            intro: "Welcome to SpendSort! We're very excited to have you on board.",
             action: {
-                instructions: "To get started with my Project, please click here:",
+                instructions: "To get started with SpendSort, please click here. The link works for 20 minutes:",
                 button: {
                     color: "#22BC66",
                     text: "Confirm your account",
@@ -79,7 +88,7 @@ const emailVerificationMailgenContent = (username, verificationUrl) => {
                 },
             },
             outro:
-                "Spotted some bugs or want to see some features in my project? Feel free to share ur thoughts with us by just replying to this email...",
+                "Spotted some bugs or want to see some features in SpendSort? Feel free to share ur thoughts with us by just replying to this email...",
         },
     };
 };
@@ -90,7 +99,7 @@ const passwordResetMailgenContent = (username, passwordResetUrl) => {
             name: username,
             intro: "We received a request to reset your password.",
             action: {
-                instructions: "To reset the Password, please click here:",
+                instructions: "To reset the Password, please click here. The link works once, for 20 minutes:",
                 button: {
                     color: "#22BC66",
                     text: "Reset your Password",
@@ -98,13 +107,14 @@ const passwordResetMailgenContent = (username, passwordResetUrl) => {
                 },
             },
             outro:
-                "Spotted some bugs or want to see some features in my project? Feel free to share ur thoughts with us by just replying to this email...",
+                "If you didn't ask for this, you can ignore this email. Your password stays the same.",
         },
     };
 };
 
 export {
     emailVerificationMailgenContent,
+    frontendLink,
     passwordResetMailgenContent,
     sendMail,
 };

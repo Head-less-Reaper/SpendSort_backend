@@ -10,7 +10,7 @@ const validate = (req,res,next)=>{
         extractedErrors.push({[err.path]:err.msg})
     });
 
-    return res.status(40).json({
+    return res.status(400).json({
         message:"Validation failed",
         errors:extractedErrors
     })
