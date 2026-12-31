@@ -18,8 +18,8 @@ import analyticsRouter from "./routes/analytics.router.js";
 
 const app = express();
 
-// The host's proxy sits in front of the app; trust it for the visitor's IP and https
-app.set("trust proxy", 1);
+// On Render, requests pass three proxies (Cloudflare, then two of Render's); trust them for the visitor's IP and https
+app.set("trust proxy", 3);
 
 // Security & Optimization Middlewares
 app.use(helmet());
